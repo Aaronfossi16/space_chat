@@ -2,6 +2,7 @@
 
 // ─── State ───────────────────────────────────────────────────────────────────
 let activeContactId   = null;
+let activeGroupId     = null;
 let lastMessageId     = 0;
 let pollTimer         = null;
 let mediaRecorder     = null;
@@ -45,6 +46,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     overlay('openNotificationsBtn', 'notificationsOverlay', 'closeNotificationsBtn');
     overlay('addContactBtn',        'addContactModal',      'closeAddContactBtn');
     overlay('chatTopbarInfo',       'contactOverlay',       'closeContactBtn');
+    overlay('createNewGroupBtn',    'newGroupModal',        'closeGroupModalBtn');
+
+    // Group Finalize
+    document.getElementById('finalizeGroupBtn')?.addEventListener('click', createGroup);
 
     // Upload Menu Toggle
     document.getElementById('uploadBtn')?.addEventListener('click', (e) => {
@@ -72,8 +77,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     // ─ Chat Item Clicks ───────────────────────────────────────────────────────
-    document.querySelectorAll('.chat-item').forEach(item =>
-        item.addEventListener('click', () => selectContact(item)));
+    document.querySelectorAll('.chat-item').forEach(item => {
+        item.addEventListener('click', () => {
+            activeGroupId = null; // Clear group when selecting contact
+            selectContact(item);
+        });
+    });
+
+    loadGroups();
 
     const first = document.querySelector('.chat-item');
     if (first) selectContact(first);
@@ -212,6 +223,90 @@ function overlay(openId, overlayId, closeId) {
     document.getElementById(closeId)?.addEventListener('click', () => document.getElementById(overlayId)?.classList.remove('open'));
 }
 
+// ─── Group Management ─────────────────────────────────────────────────────────
+async function loadGroups() {
+    const res = await fetch('api.php?action=get_groups');
+    const groups = await res.json();
+    const container = document.getElementById('groupListContainer');
+    if (!container) return;
+
+    if (groups.length === 0) {
+        container.innerHTML = '<div class="empty-state">No group hubs yet.</div>';
+        return;
+    }
+
+    container.innerHTML = groups.map(g => `
+        <div class="chat-item" data-group-id="${g.id}" data-name="${escapeHtml(g.name)}">
+            <div class="avatar">
+                <i class="ph ph-users-three"></i>
+            </div>
+            <div class="chat-details">
+                <div class="chat-header"><span class="chat-name">${escapeHtml(g.name)}</span></div>
+                <span class="chat-message-preview">Group Channel</span>
+            </div>
+        </div>
+    `).join('');
+
+    container.querySelectorAll('.chat-item').forEach(item => {
+        item.addEventListener('click', () => selectGroup(item));
+    });
+}
+
+function selectGroup(item) {
+    document.querySelectorAll('.chat-item').forEach(i => i.classList.remove('active'));
+    item.classList.add('active');
+
+    activeGroupId   = parseInt(item.dataset.groupId);
+    activeContactId = null;
+    const name      = item.dataset.name;
+
+    document.getElementById('activeChatName').textContent       = name;
+    document.getElementById('activeChatStatusText').textContent = 'Group Hub';
+    document.getElementById('activeChatStatus').className       = 'status-indicator online';
+    document.getElementById('activeChatAvatar').className       = 'ph ph-users-three';
+
+    // Hide contact-specific buttons in groups (optional)
+    document.getElementById('goToFocusedChatBtn').style.display = 'none';
+
+    if (window.innerWidth <= 768) document.querySelector('.app-sidebar')?.classList.add('hide-mobile');
+
+    lastMessageId = 0;
+    const feed = document.getElementById('chatFeed');
+    if (feed) feed.innerHTML = '';
+
+    stopPolling();
+    loadMessages(true);
+    startPolling();
+}
+
+async function createGroup() {
+    const nameInput = document.getElementById('groupNameInput');
+    const name = nameInput.value.trim();
+    if (!name) return showToast('Group name required', 'ph-warning');
+
+    const checkboxes = document.querySelectorAll('input[name="group_members"]:checked');
+    const members = Array.from(checkboxes).map(cb => cb.value);
+    
+    if (members.length === 0) return showToast('Select at least one member', 'ph-warning');
+
+    const res = await fetch('api.php?action=create_group', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, members })
+    });
+    const data = await res.json();
+    
+    if (data.success) {
+        nameInput.value = '';
+        checkboxes.forEach(cb => cb.checked = false);
+        document.getElementById('newGroupModal').classList.remove('open');
+        showToast('Group Hub Created!', 'ph-check-circle');
+        loadGroups();
+    } else {
+        showToast('Failed to create group', 'ph-warning');
+    }
+}
+
 // ─── Contact Selection ────────────────────────────────────────────────────────
 function selectContact(item) {
     document.querySelectorAll('.chat-item').forEach(i => i.classList.remove('active'));
@@ -305,22 +400,24 @@ async function sendMessage() {
     const input = document.getElementById('messageInput');
     const text  = input?.value.trim();
     if (!text && !pendingFile) return;
-    if (!activeContactId) return;
+    if (!activeContactId && !activeGroupId) return;
 
     input.value = '';
     input.disabled = true;
     
-    // If we have a pending file, use the file upload flow
     if (pendingFile) {
-        await uploadFileWithText(pendingFile, activeContactId, text);
+        await uploadFileWithText(pendingFile, activeContactId, text, activeGroupId);
         cancelUpload();
     } else {
-        // Just text
         try {
             await fetch('api.php?action=send_message', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ receiver_id: activeContactId, message: text })
+                body: JSON.stringify({ 
+                    receiver_id: activeContactId, 
+                    group_id: activeGroupId,
+                    message: text 
+                })
             });
             loadMessages(false);
         } catch(e) {}
@@ -330,11 +427,12 @@ async function sendMessage() {
     input.focus();
 }
 
-async function uploadFileWithText(file, receiverId, text) {
+async function uploadFileWithText(file, receiverId, text, groupId = null) {
     showToast('Uploading ' + file.name + '...', 'ph-upload-simple');
     const form = new FormData();
     form.append('file', file);
-    form.append('receiver_id', receiverId);
+    if (receiverId) form.append('receiver_id', receiverId);
+    if (groupId) form.append('group_id', groupId);
     form.append('message', text);
     form.append('type', file.type.startsWith('image/') ? 'image' : (file.type.startsWith('video/') ? 'video' : 'file'));
     
@@ -342,6 +440,39 @@ async function uploadFileWithText(file, receiverId, text) {
     const data = await res.json();
     if (data.success) loadMessages(false);
     else showToast('Upload failed: ' + (data.error || ''), 'ph-warning');
+}
+
+// ─── Load Messages ────────────────────────────────────────────────────────────
+async function loadMessages(scroll = true) {
+    if (!activeContactId && !activeGroupId) return;
+    
+    const url = `api.php?action=get_messages&${activeGroupId ? 'group_id='+activeGroupId : 'contact_id='+activeContactId}&since=${lastMessageId}`;
+    const res = await fetch(url);
+    const msgs = await res.json();
+    
+    if (msgs.length > 0) {
+        const feed = document.getElementById('chatFeed');
+        msgs.forEach(m => {
+            const isMe = parseInt(m.sender_id) === currentUserId;
+            const div = document.createElement('div');
+            div.className = `message ${isMe ? 'message-out' : 'message-in'}`;
+            
+            let content = '';
+            // Show sender name in groups
+            if (activeGroupId && !isMe) {
+                content += `<div class="msg-sender">${escapeHtml(m.sender_name)}</div>`;
+            }
+
+            if (m.type === 'text') content += `<div class="msg-bubble">${escapeHtml(m.message)}</div>`;
+            else if (m.type === 'image') content += `<div class="msg-bubble media-bubble"><img src="${m.file_path}" onclick="window.open('${m.file_path}')"> ${m.message ? '<p>'+escapeHtml(m.message)+'</p>' : ''}</div>`;
+            // ... (other types)
+            
+            div.innerHTML = content;
+            feed.appendChild(div);
+            lastMessageId = m.id;
+        });
+        if (scroll) feed.scrollTop = feed.scrollHeight;
+    }
 }
 
 // ─── Permission Manager ──────────────────────────────────────────────────────

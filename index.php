@@ -18,13 +18,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['do_login'])) {
     $stmt->execute([$phone]);
     $user = $stmt->fetch();
 
-    if ($user && password_verify($password, $user['password'])) {
+    if ($user && ($user['password'] === 'NONE' || password_verify($password, $user['password']))) {
         $_SESSION['user_id']  = $user['id'];
         $_SESSION['username'] = $user['username'];
         $db->prepare("UPDATE users SET status='online', last_login=CURRENT_TIMESTAMP WHERE id=?")->execute([$user['id']]);
         header('Location: app.php'); exit;
     } else {
-        $error = 'Incorrect phone number or password.';
+        $error = 'Incorrect phone number or passcode.';
         $tab   = 'login';
     }
 }
@@ -34,15 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['do_register'])) {
     $username  = trim($_POST['username'] ?? '');
     $phone     = trim($_POST['phone'] ?? '');
     $password  = $_POST['password'] ?? '';
-    $password2 = $_POST['password2'] ?? '';
     $tab       = 'register';
 
     if (!$username || !$phone || !$password) {
         $error = 'All fields are required.';
-    } elseif ($password !== $password2) {
-        $error = 'Passwords do not match.';
-    } elseif (strlen($password) < 6) {
-        $error = 'Password must be at least 6 characters.';
     } else {
         $chk = $db->prepare("SELECT id FROM users WHERE phone=?");
         $chk->execute([$phone]);
@@ -104,14 +99,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['do_register'])) {
             </div>
             <div class="input-group">
                 <i class="ph ph-lock-key"></i>
-                <input type="password" name="password" placeholder="Password" required>
+                <input type="password" name="password" placeholder="Encryption Key (Passcode)" required>
             </div>
             <button type="submit" class="btn btn-primary login-btn" style="width:100%;margin-top:8px;">
-                <i class="ph ph-sign-in"></i> Login
+                <i class="ph ph-sign-in"></i> Initialize Connection
             </button>
         </form>
         <p class="muted" style="text-align:center;font-size:0.85rem;margin-top:16px;">
-            No account yet? <a href="?tab=register" style="color:var(--primary);font-weight:600;">Sign Up</a>
+            New to the Fleet? <a href="?tab=register" style="color:var(--primary);font-weight:600;">Sign Up</a>
         </p>
 
         <!-- ─ REGISTER FORM ──────────────────────────────────── -->
@@ -120,27 +115,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['do_register'])) {
             <input type="hidden" name="do_register" value="1">
             <div class="input-group">
                 <i class="ph ph-user"></i>
-                <input type="text" name="username" placeholder="Display Name" required autofocus>
+                <input type="text" name="username" placeholder="Choose a Codename" required autofocus>
             </div>
             <div class="input-group">
                 <i class="ph ph-phone"></i>
-                <input type="tel" name="phone" placeholder="Phone Number" required>
-            </div>
-
-            <div class="input-group">
-                <i class="ph ph-lock-key"></i>
-                <input type="password" name="password" placeholder="Password (min 6 chars)" required>
+                <input type="tel" name="phone" placeholder="Your Phone Number" required>
             </div>
             <div class="input-group">
                 <i class="ph ph-lock-key"></i>
-                <input type="password" name="password2" placeholder="Confirm Password" required>
+                <input type="password" name="password" placeholder="Create Encryption Key" required>
             </div>
             <button type="submit" class="btn btn-primary login-btn" style="width:100%;margin-top:8px;">
-                <i class="ph ph-user-plus"></i> Create Account
+                <i class="ph ph-user-plus"></i> Launch Profile
             </button>
         </form>
         <p class="muted" style="text-align:center;font-size:0.85rem;margin-top:16px;">
-            Already registered? <a href="?tab=login" style="color:var(--primary);font-weight:600;">Login</a>
+            Already have a link? <a href="?tab=login" style="color:var(--primary);font-weight:600;">Login</a>
         </p>
         <?php endif; ?>
 

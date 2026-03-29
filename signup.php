@@ -16,8 +16,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = password_hash($_POST['password'] ?? '', PASSWORD_DEFAULT);
     
     try {
-        $stmt = $db->prepare("INSERT INTO users (username, phone, password, avatar) VALUES (?, ?, ?, ?)");
-        $stmt->execute([$username, $phone, $password, 'user']);
+        $stmt = $db->prepare("INSERT INTO users (username, phone, password) VALUES (?, ?, ?)");
+        $stmt->execute([$username, $phone, $password]);
         
         $_SESSION['user_id'] = $db->lastInsertId();
         $_SESSION['username'] = $username;
@@ -44,15 +44,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <form method="POST" class="login-form">
             <div class="input-group">
                 <i class="ph ph-phone"></i>
-                <input type="tel" name="phone" placeholder="Comm Link (Phone Number)" required>
+                <input type="tel" name="phone" placeholder="Comm Link (Phone Number)" required autofocus>
             </div>
             <div class="input-group">
                 <i class="ph ph-user"></i>
-                <input type="text" name="username" placeholder="Codename" required>
+                <input type="text" name="username" placeholder="Choose a Codename" required>
             </div>
             <div class="input-group">
                 <i class="ph ph-lock-key"></i>
-                <input type="password" name="password" placeholder="Passcode" required>
+                <input type="password" name="password" placeholder="Create Passcode" required>
             </div>
             <button type="submit" class="btn btn-primary login-btn">Initialize Connection</button>
         </form>

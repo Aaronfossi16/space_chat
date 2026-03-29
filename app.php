@@ -49,18 +49,15 @@ $avatar_icon = $me_user['avatar_icon'] ?? 'user';
         </div>
 
         <div class="chat-list" id="chatListContainer">
+            <h4 class="section-title">Direct Messages</h4>
             <?php if(empty($contacts)): ?>
-                <div style="text-align:center; padding: 40px 20px; color: var(--text-muted);">
-                    <i class="ph ph-broadcast" style="font-size:3rem; display:block; margin-bottom: 10px;"></i>
-                    No contacts yet. Add a friend to start chatting!
-                </div>
+                <div class="empty-state">No contacts yet.</div>
             <?php endif; ?>
             <?php foreach($contacts as $idx => $c): ?>
             <div class="chat-item <?= $idx === 0 ? 'active' : '' ?>"
                  data-user-id="<?= $c['id'] ?>"
                  data-name="<?= htmlspecialchars($c['username']) ?>"
                  data-status="<?= htmlspecialchars($c['status']) ?>"
-                 data-last-login="<?= htmlspecialchars($c['last_login'] ?? '') ?>"
                  data-avatar="<?= htmlspecialchars($c['avatar_icon']) ?>"
                  data-avatar-path="<?= htmlspecialchars($c['avatar_path'] ?? '') ?>"
                  data-phone="<?= htmlspecialchars($c['phone'] ?? '+00 000 000 000') ?>"
@@ -81,8 +78,41 @@ $avatar_icon = $me_user['avatar_icon'] ?? 'user';
                 </div>
             </div>
             <?php endforeach; ?>
+
+            <h4 class="section-title" style="margin-top:20px; display:flex; justify-content:space-between; align-items:center;">
+                Groups <button class="btn-icon" id="createNewGroupBtn" style="width:24px; height:24px; font-size:1rem;"><i class="ph ph-plus"></i></button>
+            </h4>
+            <div id="groupListContainer">
+                <!-- Groups will load here -->
+            </div>
         </div>
     </aside>
+
+    <!-- ═══ NEW GROUP MODAL ═══════════════════════════════════════ -->
+    <div id="newGroupModal" class="app-overlay">
+        <div class="overlay-panel glass-panel">
+            <div class="overlay-header">
+                <h3>Create Group</h3>
+                <button class="btn-icon" id="closeGroupModalBtn"><i class="ph ph-x"></i></button>
+            </div>
+            <div class="overlay-body">
+                <div class="input-group">
+                    <i class="ph ph-users-three"></i>
+                    <input type="text" id="groupNameInput" placeholder="Group Name">
+                </div>
+                <p class="muted" style="margin: 15px 0 10px; font-size: 0.9rem;">Select Members:</p>
+                <div class="contact-selection-list">
+                    <?php foreach($contacts as $c): ?>
+                        <label class="member-checkbox">
+                            <input type="checkbox" name="group_members" value="<?= $c['id'] ?>">
+                            <span><?= htmlspecialchars($c['username']) ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+                <button class="btn btn-primary" id="finalizeGroupBtn" style="width:100%; margin-top:20px;">Create Group Hub</button>
+            </div>
+        </div>
+    </div>
 
     <!-- ═══ MAIN CHAT ══════════════════════════════════════════ -->
     <main class="app-main glass-panel">

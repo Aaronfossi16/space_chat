@@ -45,4 +45,4 @@ Now, whenever you make a change:
 3. `git push`
 
 ### 🚀 Pro Tip: Server Sync
-After pushing to GitHub, remember to run your **`deploy.ps1`** script to push the same changes to your AWS Ubuntu server! 🌌💎
+After pushing to GitHub, remember to run your **`git `** script to push the same changes to your AWS Ubuntu server! 🌌💎
